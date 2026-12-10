@@ -212,6 +212,33 @@ public class ListingPageFaqService {
         return response;
     }
 
+    public Response deleteFaqs(List<Integer> ids) {
+        Response response = new Response();
+        try {
+            List<Integer> cleanIds = ids == null ? List.of() : ids.stream()
+                    .filter(id -> id != null && id > 0)
+                    .distinct()
+                    .toList();
+            if (cleanIds.isEmpty()) {
+                response.setMessage("Select at least one FAQ to delete");
+                return response;
+            }
+            List<ListingPageFaq> rows = listingPageFaqRepository.findAllById(cleanIds);
+            if (rows.isEmpty()) {
+                response.setMessage("FAQs already deleted or do not exist");
+                return response;
+            }
+            listingPageFaqRepository.deleteAllInBatch(rows);
+            response.setMessage(rows.size() == 1
+                    ? "1 FAQ deleted successfully..."
+                    : rows.size() + " FAQs deleted successfully...");
+            response.setIsSuccess(1);
+        } catch (Exception e) {
+            response.setMessage(e.getMessage());
+        }
+        return response;
+    }
+
     private String formatSlugTitle(String slug) {
         if (slug == null || slug.isEmpty()) return "";
         return Arrays.stream(slug.split("-"))

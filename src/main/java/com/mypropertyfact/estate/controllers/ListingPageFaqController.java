@@ -56,6 +56,14 @@ public class ListingPageFaqController {
         return new ResponseEntity<>(listingPageFaqService.bulkAddFaqs(bulkDto), HttpStatus.OK);
     }
 
+    /** Delete several FAQs in one request. Body: {"ids": [1, 2, 3]} */
+    @PostMapping("/delete-many")
+    @PreAuthorize("@adminPermissionService.can(authentication, 'MANAGE_LISTING_FAQS')")
+    public ResponseEntity<Response> deleteFaqs(@RequestBody Map<String, List<Integer>> body) {
+        List<Integer> ids = body == null ? null : body.get("ids");
+        return new ResponseEntity<>(listingPageFaqService.deleteFaqs(ids), HttpStatus.OK);
+    }
+
     @DeleteMapping("/delete/{id}")
     @PreAuthorize("@adminPermissionService.can(authentication, 'MANAGE_LISTING_FAQS')")
     public ResponseEntity<Response> deleteFaq(@PathVariable("id") int id) {
