@@ -23,11 +23,14 @@ public class ProjectFaqsService {
 
     private final ProjectRepository projectRepository;
 
-    public ProjectFaqPageResponse getAllFaqs(int page, int size) {
+    public ProjectFaqPageResponse getAllFaqs(int page, int size, String search) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 100);
         Pageable pageable = PageRequest.of(safePage, safeSize);
-        Page<Object[]> summaries = projectFaqsRepository.findProjectFaqSummaries(pageable);
+        String term = search == null ? "" : search.trim();
+        Page<Object[]> summaries = term.isEmpty()
+                ? projectFaqsRepository.findProjectFaqSummaries(pageable)
+                : projectFaqsRepository.searchProjectFaqSummaries(term, pageable);
 
         if (summaries.isEmpty()) {
             return ProjectFaqPageResponse.builder()

@@ -23,8 +23,9 @@ public class ProjectFaqsController {
     @GetMapping("/get-all")
     public ResponseEntity<ProjectFaqPageResponse> getAllFaq(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        return new ResponseEntity<>(this.projectFaqsService.getAllFaqs(page, size), HttpStatus.OK);
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String search) {
+        return new ResponseEntity<>(this.projectFaqsService.getAllFaqs(page, size, search), HttpStatus.OK);
     }
     @PostMapping("/add-update")
     @PreAuthorize("@adminPermissionService.can(authentication, 'MANAGE_PROJECTS')")

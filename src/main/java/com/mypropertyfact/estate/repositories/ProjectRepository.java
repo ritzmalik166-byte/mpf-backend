@@ -363,6 +363,14 @@ public interface ProjectRepository extends JpaRepository<Project, Integer> {
     List<ProjectAmenityResponse> findProjectsWithAmenities();
 
     @Query("""
+            SELECT p.id, a.title
+            FROM Project p
+            JOIN p.amenities a
+            ORDER BY a.title
+            """)
+    List<Object[]> findProjectAmenityTitles();
+
+    @Query("""
             SELECT DISTINCT p FROM Project p
             LEFT JOIN FETCH p.city
             LEFT JOIN FETCH p.builder

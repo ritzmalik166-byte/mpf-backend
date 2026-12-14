@@ -52,6 +52,24 @@ public interface ProjectFaqsRepository extends JpaRepository<ProjectFaqs, Intege
     )
     Page<Object[]> findProjectFaqSummaries(Pageable pageable);
 
+    @Query(
+            value = """
+            SELECT p.id, p.projectName, COUNT(pf)
+            FROM ProjectFaqs pf
+            JOIN pf.project p
+            WHERE LOWER(p.projectName) LIKE LOWER(CONCAT('%', :search, '%'))
+            GROUP BY p.id, p.projectName
+            ORDER BY p.projectName ASC
+            """,
+            countQuery = """
+            SELECT COUNT(DISTINCT p.id)
+            FROM ProjectFaqs pf
+            JOIN pf.project p
+            WHERE LOWER(p.projectName) LIKE LOWER(CONCAT('%', :search, '%'))
+            """
+    )
+    Page<Object[]> searchProjectFaqSummaries(@Param("search") String search, Pageable pageable);
+
     @Query("""
             SELECT pf FROM ProjectFaqs pf
             JOIN FETCH pf.project p

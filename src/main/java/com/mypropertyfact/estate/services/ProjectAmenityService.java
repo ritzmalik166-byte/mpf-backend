@@ -26,7 +26,21 @@ public class ProjectAmenityService {
     private final ProjectRepository projectRepository;
 
     public List<ProjectAmenityResponse> getAllProjectAmenity() {
-        return this.projectRepository.findProjectsWithAmenities();
+        List<ProjectAmenityResponse> projects = this.projectRepository.findProjectsWithAmenities();
+        java.util.Map<Integer, java.util.StringJoiner> titlesByProjectId = new java.util.HashMap<>();
+        for (Object[] row : this.projectRepository.findProjectAmenityTitles()) {
+            if (row[1] == null) {
+                continue;
+            }
+            titlesByProjectId
+                    .computeIfAbsent((Integer) row[0], id -> new java.util.StringJoiner(", "))
+                    .add((String) row[1]);
+        }
+        for (ProjectAmenityResponse project : projects) {
+            java.util.StringJoiner titles = titlesByProjectId.get(project.getProjectId());
+            project.setAmenities(titles == null ? "" : titles.toString());
+        }
+        return projects;
     }
     public Response addProjectAmenity(ProjectAmenityDto projectAmenityDto) {
         Response response = new Response();
