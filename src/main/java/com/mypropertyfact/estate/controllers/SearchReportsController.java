@@ -19,7 +19,7 @@ import java.time.format.DateTimeFormatter;
 @RestController
 @RequestMapping("/api/v1/admin/super/search-reports")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_SEARCH_REPORTS')")
 public class SearchReportsController {
 
     private final SearchAnalyticsService searchAnalyticsService;

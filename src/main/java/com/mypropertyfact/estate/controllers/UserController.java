@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import com.mypropertyfact.estate.services.UserManagementGuard;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -39,6 +40,7 @@ public class UserController {
     private final UserRoleService userRoleService;
     private final AdminPasswordResetRequestService adminPasswordResetRequestService;
     private final UserAdminLogsService userAdminLogsService;
+    private final UserManagementGuard userManagementGuard;
 
     @GetMapping("/me")
     public ResponseEntity<User> authenticatedUser() {
@@ -135,15 +137,16 @@ public class UserController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.canAny(authentication, 'MANAGE_USERS', 'MANAGE_PORTAL_USERS')")
     public ResponseEntity<List<User>> allUsers() {
-        List <User> users = userService.allUsers();
+        List <User> users = userManagementGuard.filterVisible(userService.allUsers());
         return ResponseEntity.ok(users);
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.can(authentication, 'MANAGE_USERS')")
     public ResponseEntity<?> createUser(@Valid @RequestBody SuperAdminCreateUserRequest request) {
+        userManagementGuard.assertRolesAssignable(request.getRoleIds());
         try {
             CreateUserBySuperAdminResponse created = userService.createUserBySuperAdmin(request);
             User u = created.getUser();
@@ -161,24 +164,31 @@ public class UserController {
     }
 
     @GetMapping("/pending-permissions")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.can(authentication, 'MANAGE_PENDING_PERMISSIONS')")
     public ResponseEntity<PendingPermissionsResponse> pendingPermissions() {
         return ResponseEntity.ok(adminPasswordResetRequestService.buildPendingPermissions());
     }
 
     @GetMapping("/pending-permissions-count")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.can(authentication, 'MANAGE_PENDING_PERMISSIONS')")
     public ResponseEntity<PendingPermissionsCountResponse> pendingPermissionsCount() {
         return ResponseEntity.ok(adminPasswordResetRequestService.countPending());
     }
 
     @PutMapping("/password-reset-requests/{id}/approve")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.can(authentication, 'MANAGE_PENDING_PERMISSIONS')")
     public ResponseEntity<?> approvePasswordReset(
             @PathVariable Long id,
             @RequestBody(required = false) SuperAdminPasswordResetDecisionRequest body) {
+        userManagementGuard.assertNotSuperAdminTarget(
+                adminPasswordResetRequestService.findRequestUserId(id).orElse(null));
+        String edited = body != null && body.getEditedPassword() != null ? body.getEditedPassword().trim() : "";
+        if (!edited.isEmpty() && !userManagementGuard.currentActorIsSuperAdmin()) {
+            // A delegated Admin may approve the password the requester chose, never set one of their own.
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Only Super Admin can edit the password while approving."));
+        }
         try {
-            String edited = body != null && body.getEditedPassword() != null ? body.getEditedPassword().trim() : "";
             var user = adminPasswordResetRequestService.approve(
                     id,
                     edited.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(edited));
@@ -189,8 +199,10 @@ public class UserController {
     }
 
     @PutMapping("/password-reset-requests/{id}/reject")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.can(authentication, 'MANAGE_PENDING_PERMISSIONS')")
     public ResponseEntity<?> rejectPasswordReset(@PathVariable Long id) {
+        userManagementGuard.assertNotSuperAdminTarget(
+                adminPasswordResetRequestService.findRequestUserId(id).orElse(null));
         try {
             adminPasswordResetRequestService.reject(id);
             return ResponseEntity.ok(Map.of("message", "Password reset request rejected."));
@@ -200,8 +212,9 @@ public class UserController {
     }
 
     @PutMapping("/{id}/approve-admin-staff")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.can(authentication, 'MANAGE_PENDING_PERMISSIONS')")
     public ResponseEntity<?> approveAdminStaff(@PathVariable Integer id) {
+        userManagementGuard.assertNotSuperAdminTarget(id);
         try {
             User user = userRoleService.approvePendingAdminStaff(id);
             return ResponseEntity.ok(user);
@@ -211,8 +224,9 @@ public class UserController {
     }
 
     @PutMapping("/{id}/reject-admin-staff")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.can(authentication, 'MANAGE_PENDING_PERMISSIONS')")
     public ResponseEntity<?> rejectAdminStaff(@PathVariable Integer id) {
+        userManagementGuard.assertNotSuperAdminTarget(id);
         try {
             User user = userRoleService.rejectPendingAdminStaff(id);
             return ResponseEntity.ok(user);
@@ -222,24 +236,27 @@ public class UserController {
     }
 
     @GetMapping("/{id}/logs")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.canAny(authentication, 'MANAGE_USERS', 'MANAGE_PORTAL_USERS')")
     public ResponseEntity<UserAdminLogsResponse> getUserLogs(@PathVariable Integer id) {
+        userManagementGuard.assertCanManage(id);
         return userAdminLogsService.build(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.canAny(authentication, 'MANAGE_USERS', 'MANAGE_PORTAL_USERS')")
     public ResponseEntity<User> getUserById(@PathVariable Integer id) {
+        userManagementGuard.assertCanManage(id);
         return userService.findById(id)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.canAny(authentication, 'MANAGE_USERS', 'MANAGE_PORTAL_USERS')")
     public ResponseEntity<?> updateUser(@PathVariable Integer id, @RequestBody User updatedUser) {
+        userManagementGuard.assertCanManage(id);
         try {
             User user = userService.updateUser(id, updatedUser);
             log.info("User updated successfully: {}", user.getEmail());
@@ -254,8 +271,9 @@ public class UserController {
     }
 
     @PutMapping("/{id}/activate")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.canAny(authentication, 'MANAGE_USERS', 'MANAGE_PORTAL_USERS')")
     public ResponseEntity<User> activateUser(@PathVariable Integer id) {
+        userManagementGuard.assertCanManage(id);
         try {
             User user = userService.activateUser(id);
             log.info("User activated successfully: {}", user.getEmail());
@@ -267,8 +285,9 @@ public class UserController {
     }
 
     @PutMapping("/{id}/deactivate")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.canAny(authentication, 'MANAGE_USERS', 'MANAGE_PORTAL_USERS')")
     public ResponseEntity<User> deactivateUser(@PathVariable Integer id) {
+        userManagementGuard.assertCanManage(id);
         try {
             User user = userService.deactivateUser(id);
             log.info("User deactivated successfully: {}", user.getEmail());
@@ -280,8 +299,10 @@ public class UserController {
     }
 
     @PutMapping("/{id}/roles")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.canAny(authentication, 'MANAGE_USERS', 'MANAGE_PORTAL_USERS')")
     public ResponseEntity<User> updateUserRoles(@PathVariable Integer id, @RequestBody List<Integer> roleIds) {
+        userManagementGuard.assertCanManage(id);
+        userManagementGuard.assertRolesAssignable(roleIds);
         try {
             User user = userRoleService.assignRolesToUser(id, roleIds);
             log.info("User roles updated successfully: {}", user.getEmail());
@@ -293,10 +314,11 @@ public class UserController {
     }
 
     @PutMapping("/{id}/password")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.canAny(authentication, 'MANAGE_USERS', 'MANAGE_PORTAL_USERS')")
     public ResponseEntity<?> setUserPassword(
             @PathVariable Integer id,
             @Valid @RequestBody AdminSetPasswordRequest request) {
+        userManagementGuard.assertCanManage(id);
         try {
             userService.setPasswordByAdmin(id, request.getNewPassword());
             log.info("Password reset by admin for user id: {}", id);
@@ -308,8 +330,9 @@ public class UserController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.can(authentication, 'MANAGE_USERS')")
     public ResponseEntity<?> deleteUserPermanently(@PathVariable Integer id) {
+        userManagementGuard.assertCanManage(id);
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication.getPrincipal() instanceof User actor)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();

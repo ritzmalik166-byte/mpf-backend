@@ -41,6 +41,22 @@ public class AdminPermissionService {
         return can(user, permissionKey);
     }
 
+    /**
+     * True when the caller holds at least one of the given permissions. For
+     * {@code @PreAuthorize("@adminPermissionService.canAny(authentication, 'MANAGE_USERS', 'MANAGE_PORTAL_USERS')")}.
+     */
+    public boolean canAny(Authentication authentication, String... permissionKeys) {
+        if (permissionKeys == null) {
+            return false;
+        }
+        for (String key : permissionKeys) {
+            if (can(authentication, key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean can(User user, String permissionKey) {
         if (user == null || permissionKey == null || permissionKey.isBlank()) {
             return false;

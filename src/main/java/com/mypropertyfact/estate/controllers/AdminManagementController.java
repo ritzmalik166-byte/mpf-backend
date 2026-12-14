@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/admin/management")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_ACTIVITY_LOG')")
 public class AdminManagementController {
 
     private final AdminManagementActivityService adminManagementActivityService;

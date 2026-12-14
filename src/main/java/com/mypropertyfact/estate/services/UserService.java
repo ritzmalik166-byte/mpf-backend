@@ -50,8 +50,10 @@ public class UserService{
      */
     @Transactional
     public CreateUserBySuperAdminResponse createUserBySuperAdmin(SuperAdminCreateUserRequest req) {
-        if (!currentActorIsSuperAdmin()) {
-            throw new IllegalArgumentException("Only Super Admin can create users.");
+        // Super Admin, or an Admin given MANAGE_USERS (who can only create regular users, see below).
+        boolean actorIsSuperAdmin = currentActorIsSuperAdmin();
+        if (!actorIsSuperAdmin && !currentActorCan(AdminPermissionKeys.MANAGE_USERS)) {
+            throw new IllegalArgumentException("You are not allowed to create users.");
         }
 
         String email = req.getEmail() != null ? req.getEmail().trim() : "";
@@ -84,8 +86,10 @@ public class UserService{
                 if (n == null) {
                     continue;
                 }
-                // Only reachable by an authenticated Super Admin (checked above), so SUPERADMIN may be granted here.
                 boolean isSuper = "SUPERADMIN".equalsIgnoreCase(n);
+                if (!actorIsSuperAdmin && (isSuper || UserRoleService.isStaffAdminRoleName(n))) {
+                    throw new IllegalArgumentException("Only Super Admin can assign Admin or Super Admin roles.");
+                }
                 if (!isSuper && !"USER".equalsIgnoreCase(n) && !UserRoleService.isStaffAdminRoleName(n)) {
                     throw new IllegalArgumentException("Only USER, ADMIN and SUPERADMIN roles are allowed here.");
                 }
@@ -177,8 +181,12 @@ public class UserService{
     }
 
     public User updateUser(Integer id, User updatedUser) {
-        if (!currentActorIsSuperAdmin()) {
-            throw new IllegalArgumentException("Only Super Admin can update users.");
+        // Callers without Super Admin are limited to non-staff accounts by UserManagementGuard in the controller.
+        boolean actorIsSuperAdmin = currentActorIsSuperAdmin();
+        if (!actorIsSuperAdmin
+                && !currentActorCan(AdminPermissionKeys.MANAGE_USERS)
+                && !currentActorCan(AdminPermissionKeys.MANAGE_PORTAL_USERS)) {
+            throw new IllegalArgumentException("You are not allowed to update users.");
         }
 
         User user = userRepository.findById(id)
@@ -230,7 +238,7 @@ public class UserService{
             user.setUserCategory(normalizeUserCategory(updatedUser.getUserCategory()));
         }
         // Super Admin accounts do not use granular module permissions — ignore attempts to set them.
-        if (updatedUser.getAdminPermissions() != null) {
+        if (updatedUser.getAdminPermissions() != null && actorIsSuperAdmin) {
             if (targetIsSuperAdmin) {
                 throw new IllegalArgumentException(
                         "Super Admin permissions cannot be modified. Super Admin always has full access.");
@@ -273,6 +281,11 @@ public class UserService{
             return false;
         }
         return userRoleService.userHasRole(actor.getId(), "SUPERADMIN");
+    }
+
+    private boolean currentActorCan(String permissionKey) {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        return adminPermissionService.can(auth, permissionKey);
     }
 
     private String normalizeUserCategory(String raw) {

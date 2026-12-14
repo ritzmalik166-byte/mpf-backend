@@ -121,6 +121,17 @@ public class AdminPasswordResetRequestService {
                 .build();
     }
 
+    /** User the reset request belongs to (empty when the request does not exist). */
+    @Transactional(readOnly = true)
+    public Optional<Integer> findRequestUserId(Long requestId) {
+        if (requestId == null) {
+            return Optional.empty();
+        }
+        return resetRepository.findById(requestId)
+                .map(AdminPasswordResetRequest::getUser)
+                .map(User::getId);
+    }
+
     @Transactional
     public User approve(Long requestId, Optional<String> editedPlainPasswordOptional) {
         AdminPasswordResetRequest req = resetRepository.findById(requestId)

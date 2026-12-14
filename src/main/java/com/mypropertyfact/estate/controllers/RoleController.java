@@ -33,7 +33,7 @@ public class RoleController {
      * GET /api/admin/roles
      */
     @GetMapping
-    @PreAuthorize("hasRole('SUPERADMIN')")
+    @PreAuthorize("@adminPermissionService.canAny(authentication, 'MANAGE_USERS', 'MANAGE_PORTAL_USERS')")
     public ResponseEntity<?> getAllRoles() {
         try {
             List<MasterRole> roles = masterRoleService.getAllRoles();

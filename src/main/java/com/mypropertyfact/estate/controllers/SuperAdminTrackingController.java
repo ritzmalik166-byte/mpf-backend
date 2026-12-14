@@ -56,6 +56,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/admin/super")
 @RequiredArgsConstructor
+// Default for anything not annotated below (deleting listings, notifications) is Super Admin only.
 @PreAuthorize("hasRole('SUPERADMIN')")
 public class SuperAdminTrackingController {
 
@@ -77,11 +78,13 @@ public class SuperAdminTrackingController {
     @Value("${mpf.traffic-reveal-pin:2026}")
     private String trafficRevealPin;
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_TRAFFIC_LOGS')")
     @GetMapping("/traffic/summary")
     public ResponseEntity<SiteTrafficSummaryResponse> trafficSummary() {
         return ResponseEntity.ok(siteTrafficService.buildSummary());
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_TRAFFIC_LOGS')")
     @GetMapping("/traffic/reveal-status")
     public ResponseEntity<Map<String, Object>> trafficRevealStatus(HttpServletRequest request) {
         boolean revealed = SiteTrafficService.hasTrafficRevealCookie(request);
@@ -90,6 +93,7 @@ public class SuperAdminTrackingController {
                 "requiresPin", true));
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_TRAFFIC_LOGS')")
     @PostMapping("/traffic/reveal")
     public ResponseEntity<?> trafficReveal(
             @RequestBody(required = false) TrafficRevealRequest body,
@@ -103,6 +107,7 @@ public class SuperAdminTrackingController {
         return ResponseEntity.noContent().build();
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_TRAFFIC_LOGS')")
     @GetMapping("/traffic/visits")
     public ResponseEntity<SiteTrafficVisitPageResponse> trafficVisits(
             HttpServletRequest request,
@@ -115,6 +120,7 @@ public class SuperAdminTrackingController {
      * CSV export of public-site traffic events in the last N hours (1–168). Real IPs only if the
      * traffic-reveal cookie is set (same as on-screen table).
      */
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_TRAFFIC_LOGS')")
     @GetMapping(value = "/traffic/visits-export", produces = "text/csv")
     public ResponseEntity<byte[]> trafficVisitsExport(
             HttpServletRequest request,
@@ -134,11 +140,13 @@ public class SuperAdminTrackingController {
                 .body(csv);
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_TRAFFIC_LOGS')")
     @GetMapping("/ip-track/summary")
     public ResponseEntity<IpTrackSummaryResponse> ipTrackSummary() {
         return ResponseEntity.ok(ipTrackService.buildSummary());
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_TRAFFIC_LOGS')")
     @GetMapping("/ip-track/ips")
     public ResponseEntity<IpTrackIpPageResponse> ipTrackIps(
             HttpServletRequest request,
@@ -150,6 +158,7 @@ public class SuperAdminTrackingController {
                 ipTrackService.listIpSummaries(request, page, size, scansOnly, hours));
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_TRAFFIC_LOGS')")
     @GetMapping("/ip-track/events")
     public ResponseEntity<IpTrackEventPageResponse> ipTrackEvents(
             HttpServletRequest request,
@@ -160,6 +169,7 @@ public class SuperAdminTrackingController {
         return ResponseEntity.ok(ipTrackService.listEvents(request, ip, scansOnly, page, size));
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_TRAFFIC_LOGS')")
     @GetMapping("/audit-logs")
     public ResponseEntity<AdminAuditLogPageResponse> auditLogs(
             @RequestParam(defaultValue = "0") int page,
@@ -188,6 +198,7 @@ public class SuperAdminTrackingController {
         return ResponseEntity.ok(body);
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_TRAFFIC_LOGS')")
     @GetMapping("/website-logins")
     public ResponseEntity<WebsiteLoginPageResponse> websiteLogins(
             HttpServletRequest request,
@@ -197,16 +208,19 @@ public class SuperAdminTrackingController {
         return ResponseEntity.ok(websiteLoginService.list(request, q, page, size));
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_PORTAL_LISTING_STATS')")
     @GetMapping("/portal-listing-stats")
     public ResponseEntity<PortalListingStatsResponse> portalListingStats() {
         return ResponseEntity.ok(portalListingStatsService.build());
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_LIVE_LISTINGS')")
     @GetMapping("/live-listings")
     public ResponseEntity<LiveListingsResponse> liveListings() {
         return ResponseEntity.ok(liveListingsService.build());
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_PROJECT_LISTINGS')")
     @GetMapping("/project-listings")
     public ResponseEntity<ProjectListingPageResponse> projectListings(
             @RequestParam(required = false) String date,
@@ -242,6 +256,7 @@ public class SuperAdminTrackingController {
                 size));
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_LISTING_AVERAGES')")
     @GetMapping("/project-listings/averages")
     public ResponseEntity<ProjectListingAverageResponse> projectListingAverages(
             @RequestParam(required = false) String dateFrom,
@@ -252,11 +267,13 @@ public class SuperAdminTrackingController {
         return ResponseEntity.ok(projectListingActivityService.averages(dateFrom, dateTo, listingType, userRole, q));
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_PROJECT_LISTINGS')")
     @GetMapping("/project-listings/filter-options")
     public ResponseEntity<ProjectListingFilterOptionsDto> projectListingFilterOptions() {
         return ResponseEntity.ok(projectListingActivityService.filterOptions());
     }
 
+    @PreAuthorize("@adminPermissionService.can(authentication, 'VIEW_PROJECT_LISTINGS')")
     @GetMapping("/project-listings/{source}/{id}")
     public ResponseEntity<ProjectListingDetailDto> projectListingDetails(
             @PathVariable String source,

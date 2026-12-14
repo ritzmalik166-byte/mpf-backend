@@ -33,7 +33,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/admin/super/backup")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize("@adminPermissionService.can(authentication, 'MANAGE_DATA_BACKUP')")
 public class SuperAdminBackupController {
 
     private final MpfBackupService backupService;

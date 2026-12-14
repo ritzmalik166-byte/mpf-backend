@@ -70,9 +70,11 @@ public class SecurityConfiguration {
                         .requestMatchers("/api/v1/user/**").authenticated()
                         // Self profile endpoints must be authenticated for any role (before /users/**).
                         .requestMatchers("/api/v1/users/me", "/api/v1/users/me/**").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/users").hasRole("SUPERADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/users").hasRole("SUPERADMIN")
-                        .requestMatchers("/api/v1/users/**").hasRole("SUPERADMIN")
+                        // Staff only here; each endpoint then checks Super Admin or the delegated
+                        // permission (MANAGE_USERS, MANAGE_PORTAL_USERS, MANAGE_PENDING_PERMISSIONS) via @PreAuthorize.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users").hasAnyRole("SUPERADMIN", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/users").hasAnyRole("SUPERADMIN", "ADMIN")
+                        .requestMatchers("/api/v1/users/**").hasAnyRole("SUPERADMIN", "ADMIN")
                         .requestMatchers("/api/v1/auth/session").authenticated()
                         .requestMatchers("/api/v1/app/auth/session").authenticated()
                         .requestMatchers("/api/v1/admin-portal/auth/session").authenticated()
