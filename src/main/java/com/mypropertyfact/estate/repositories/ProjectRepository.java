@@ -23,6 +23,21 @@ public interface ProjectRepository extends JpaRepository<Project, Integer> {
     List<Object[]> findIdNameSlugOrderByName();
 
 
+    /** Projects created in [from, to), newest first. Used by the admin dashboard "Today's listings" card. */
+    @Query("""
+            SELECT new com.mypropertyfact.estate.dtos.AdminTodayProjectDto(
+                p.id, p.projectName, p.slugURL, b.builderName, c.name, p.status, p.createdAt
+            )
+            FROM Project p
+            LEFT JOIN p.builder b
+            LEFT JOIN p.city c
+            WHERE p.createdAt >= :from AND p.createdAt < :to
+            ORDER BY p.createdAt DESC
+            """)
+    List<com.mypropertyfact.estate.dtos.AdminTodayProjectDto> findCreatedBetween(
+            @org.springframework.data.repository.query.Param("from") java.time.LocalDateTime from,
+            @org.springframework.data.repository.query.Param("to") java.time.LocalDateTime to);
+
     Optional<Project> findBySlugURL(String url);
 
     Optional<Project> findFirstByProjectNameIgnoreCase(String projectName);

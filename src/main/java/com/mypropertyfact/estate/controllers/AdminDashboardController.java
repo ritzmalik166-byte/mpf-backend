@@ -41,6 +41,7 @@ public class AdminDashboardController {
     private final EnquiryAccessService enquiryAccessService;
     private final AdminDashboardActivityService adminDashboardActivityService;
     private final SiteTrafficService siteTrafficService;
+    private final com.mypropertyfact.estate.integration.claude.repository.ClaudeIntegrationJobItemRepository claudeJobItemRepository;
 
     /**
      * Counts for the admin dashboard. User total: Super Admins only.
@@ -115,6 +116,50 @@ public class AdminDashboardController {
         Map<String, Object> body = new HashMap<>();
         body.put("success", true);
         body.put("activities", items);
+        return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Projects created today (server date), with who made them — an admin or the Claude import
+     * automation — and whether each is live. Also returns all-time automation totals.
+     */
+    @GetMapping("/dashboard/todays-projects")
+    public ResponseEntity<?> todaysProjects() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof User user)) {
+            return ResponseEntity.status(401).build();
+        }
+        if (!userRoleService.userHasRole(user.getId(), "SUPERADMIN")
+                && !userRoleService.userHasRole(user.getId(), "ADMIN")) {
+            return ResponseEntity.status(403).build();
+        }
+
+        java.time.LocalDate today = java.time.LocalDate.now();
+        List<com.mypropertyfact.estate.dtos.AdminTodayProjectDto> projects =
+                projectRepository.findCreatedBetween(today.atStartOfDay(), today.plusDays(1).atStartOfDay());
+
+        if (!projects.isEmpty()) {
+            java.util.Set<Integer> automationIds = new java.util.HashSet<>(
+                    claudeJobItemRepository.findAutomationProjectIds(
+                            projects.stream().map(com.mypropertyfact.estate.dtos.AdminTodayProjectDto::getId).toList()));
+            projects.forEach(p -> p.setAutomation(automationIds.contains(p.getId())));
+        }
+
+        long published = projects.stream().filter(com.mypropertyfact.estate.dtos.AdminTodayProjectDto::isPublished).count();
+        long automation = projects.stream().filter(com.mypropertyfact.estate.dtos.AdminTodayProjectDto::isAutomation).count();
+        long automationPublished = projects.stream().filter(p -> p.isAutomation() && p.isPublished()).count();
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("success", true);
+        body.put("date", today.toString());
+        body.put("total", projects.size());
+        body.put("published", published);
+        body.put("drafts", projects.size() - published);
+        body.put("automation", automation);
+        body.put("automationPublished", automationPublished);
+        body.put("automationAllTime", claudeJobItemRepository.countAutomationProjects(false));
+        body.put("automationPublishedAllTime", claudeJobItemRepository.countAutomationProjects(true));
+        body.put("projects", projects);
         return ResponseEntity.ok(body);
     }
 
