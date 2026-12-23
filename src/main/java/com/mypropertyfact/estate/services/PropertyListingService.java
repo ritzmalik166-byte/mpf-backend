@@ -294,9 +294,11 @@ public class PropertyListingService {
             }
 
             // ========== HANDLE IMAGES ==========
+            List<PropertyListingImage> newImages = new ArrayList<>();
             if (images != null && images.length > 0) {
-                savePropertyImages(savedListing, images);
+                newImages = savePropertyImages(savedListing, images);
             }
+            applyCoverImage(savedListing.getId(), dto.getCoverImageUrl(), dto.getCoverNewImageIndex(), newImages);
 
             log.info("Property listing created successfully with ID: {}", savedListing.getId());
             listingActivityService.record(
@@ -319,7 +321,8 @@ public class PropertyListingService {
      * Note: This method should be called within an existing transaction
      * to ensure rollback if image saving fails
      */
-    public void savePropertyImages(PropertyListing listing, MultipartFile[] images) {
+    public List<PropertyListingImage> savePropertyImages(PropertyListing listing, MultipartFile[] images) {
+        List<PropertyListingImage> savedImages = new ArrayList<>();
         String listingDir = null;
         Path listingPath = null;
         List<Path> savedFiles = new ArrayList<>();
@@ -363,7 +366,7 @@ public class PropertyListingService {
                 image.setIsPrimary(i == 0); // First image is primary
                 image.setPropertyListing(listing);
 
-                propertyListingImageRepository.save(image);
+                savedImages.add(propertyListingImageRepository.save(image));
 
                 log.info("Saved image {} for listing {}", fileName, listing.getId());
             }
@@ -453,6 +456,47 @@ public class PropertyListingService {
             listing.setImageUrls(imagesUrls);
         }
         return listings;
+    }
+
+    /**
+     * Puts the chosen cover photo first (displayOrder 0, isPrimary) and renumbers the rest
+     * in their current order. Listing cards show only the first image, so this is the cover.
+     * Does nothing when no cover was chosen or it can't be found.
+     */
+    private void applyCoverImage(Long listingId, String coverImageUrl, Integer coverNewImageIndex,
+            List<PropertyListingImage> newlySaved) {
+        if (listingId == null) return;
+        PropertyListingImage cover = null;
+        if (coverNewImageIndex != null && newlySaved != null
+                && coverNewImageIndex >= 0 && coverNewImageIndex < newlySaved.size()) {
+            cover = newlySaved.get(coverNewImageIndex);
+        }
+        List<PropertyListingImage> all = propertyListingImageRepository
+                .findByPropertyListingIdOrderByDisplayOrderAsc(listingId);
+        if (cover == null && coverImageUrl != null && !coverImageUrl.isBlank()) {
+            String wanted = fileNameOf(coverImageUrl);
+            cover = all.stream()
+                    .filter(img -> wanted.equals(fileNameOf(img.getImageUrl())))
+                    .findFirst().orElse(null);
+        }
+        if (cover == null) return;
+        final Long coverId = cover.getId();
+        List<PropertyListingImage> ordered = new ArrayList<>();
+        all.stream().filter(img -> img.getId().equals(coverId)).forEach(ordered::add);
+        all.stream().filter(img -> !img.getId().equals(coverId)).forEach(ordered::add);
+        for (int i = 0; i < ordered.size(); i++) {
+            ordered.get(i).setDisplayOrder(i);
+            ordered.get(i).setIsPrimary(i == 0);
+        }
+        propertyListingImageRepository.saveAll(ordered);
+    }
+
+    private static String fileNameOf(String path) {
+        if (path == null) return "";
+        String p = path.replace('\\', '/');
+        int q = p.indexOf('?');
+        if (q >= 0) p = p.substring(0, q);
+        return p.substring(p.lastIndexOf('/') + 1);
     }
 
     /** Blank filter matches everything; otherwise case-insensitive equality. */
@@ -757,10 +801,12 @@ public class PropertyListingService {
         // Update images if provided
         // Note: Frontend sends only NEW images to upload, existing images are preserved
         // If images array is provided and not empty, add them to existing images
+        List<PropertyListingImage> newImages = new ArrayList<>();
         if (images != null && images.length > 0) {
             // Save new images (existing images are preserved)
-            savePropertyImages(listing, images);
+            newImages = savePropertyImages(listing, images);
         }
+        applyCoverImage(listing.getId(), dto.getCoverImageUrl(), dto.getCoverNewImageIndex(), newImages);
 
         PropertyListing saved = propertyListingRepository.save(listing);
         listingActivityService.record(

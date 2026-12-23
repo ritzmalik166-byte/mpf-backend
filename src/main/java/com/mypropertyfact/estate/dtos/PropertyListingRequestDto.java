@@ -64,7 +64,9 @@ public class PropertyListingRequestDto {
     private Integer bedrooms;
     private Integer bathrooms;
     private Integer balconies;
-    private Boolean privateWashroom;     // Commercial: unit has its own washroom
+    private Boolean privateWashroom;
+    private String coverImageUrl;        // Cover photo: an already-saved image (its stored URL)
+    private Integer coverNewImageIndex;  // Cover photo: index among images uploaded in this request     // Commercial: unit has its own washroom
     private String furnishingLevel;      // Note: frontend sends "furnishingLevel"
     private String additionalRooms;      // Features joined as string
     private List<String> includedItems;  // Features as list
