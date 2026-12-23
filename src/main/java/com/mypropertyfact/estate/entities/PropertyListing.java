@@ -158,6 +158,10 @@ public class PropertyListing {
     
     @Column(name = "furnished", length = 50)
     private String furnished;
+
+    /** Commercial: whether the unit has its own (private) washroom. Null = not specified. */
+    @Column(name = "private_washroom")
+    private Boolean privateWashroom;
     
     // ========== MEDIA & CONTACT ==========
     

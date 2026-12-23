@@ -62,6 +62,7 @@ public class PropertyListingDto {
     private Integer balconies;
     private String parking;
     private String furnished;
+    private Boolean privateWashroom;
     private List<Long> featureIds;  // Feature IDs
     private List<String> featureNames;  // Feature names
     private List<Integer> amenityIds;

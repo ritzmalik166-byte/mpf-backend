@@ -116,6 +116,7 @@ public class PropertyListingService {
         listing.setBalconies(dto.getBalconies());
         listing.setParking(dto.getParkingType());
         listing.setFurnished(dto.getFurnishingLevel());
+        listing.setPrivateWashroom(dto.getPrivateWashroom());
 
         // Set Features by IDs
         if (dto.getFeatureIds() != null && !dto.getFeatureIds().isEmpty()) {
@@ -576,6 +577,8 @@ public class PropertyListingService {
             listing.setParking(dto.getParkingType());
         if (dto.getFurnishingLevel() != null)
             listing.setFurnished(dto.getFurnishingLevel());
+        if (dto.getPrivateWashroom() != null)
+            listing.setPrivateWashroom(dto.getPrivateWashroom());
 
         // Update Features by IDs
         if (dto.getFeatureIds() != null && !dto.getFeatureIds().isEmpty()) {
@@ -920,6 +923,7 @@ public class PropertyListingService {
         dto.setBalconies(listing.getBalconies());
         dto.setParking(listing.getParking());
         dto.setFurnished(listing.getFurnished());
+        dto.setPrivateWashroom(listing.getPrivateWashroom());
 
         // Initialize lazy-loaded features collection before accessing
         if (listing.getFeatures() != null) {
