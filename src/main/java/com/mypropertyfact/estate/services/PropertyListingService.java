@@ -435,13 +435,44 @@ public class PropertyListingService {
             String status, Double minPrice, Double maxPrice, String subType) {
 
         List<PropertyShortDetailsDto> listings = propertyListingRepository
-                .getPropertyShortDetails(ProjectApprovalStatus.APPROVED);
+                .getPropertyShortDetails(ProjectApprovalStatus.APPROVED)
+                .stream()
+                .filter(l -> matchesText(l.getCity(), city))
+                .filter(l -> matchesText(l.getListingType(), listingType))
+                .filter(l -> matchesSubType(l.getTransaction(), transaction))
+                .filter(l -> matchesText(l.getStatus(), status))
+                .filter(l -> matchesSubType(l.getSubType(), subType))
+                .filter(l -> bedrooms == null || bedrooms.equals(l.getBedrooms()))
+                .filter(l -> minPrice == null || (l.getTotalPrice() != null && l.getTotalPrice() >= minPrice))
+                .filter(l -> maxPrice == null || (l.getTotalPrice() != null && l.getTotalPrice() <= maxPrice))
+                .collect(Collectors.toList());
         for (PropertyShortDetailsDto listing : listings) {
             List<PropertyListingImagesDto> images = propertyListingRepository.findByPropertyListingId(listing.getId());
             List<String> imagesUrls =  images.stream().map(PropertyListingImagesDto::getImageUrl).collect(Collectors.toList());
             listing.setImageUrls(imagesUrls);
         }
         return listings;
+    }
+
+    /** Blank filter matches everything; otherwise case-insensitive equality. */
+    private static boolean matchesText(String value, String filter) {
+        if (filter == null || filter.isBlank()) return true;
+        return value != null && value.trim().equalsIgnoreCase(filter.trim());
+    }
+
+    /**
+     * Sub-type filter: comma-separated list, matched case-insensitively by containment
+     * so "office" matches "Office", "Office Space", "Ready to move office", etc.
+     */
+    private static boolean matchesSubType(String value, String filter) {
+        if (filter == null || filter.isBlank()) return true;
+        if (value == null) return false;
+        String v = value.toLowerCase();
+        for (String f : filter.split(",")) {
+            String t = f.trim().toLowerCase();
+            if (!t.isEmpty() && v.contains(t)) return true;
+        }
+        return false;
     }
 
     /**
