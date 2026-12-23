@@ -381,6 +381,7 @@ public class PropertyListingService {
             cleanupSavedFiles(savedFiles);
             throw new RuntimeException("Failed to save images: " + e.getMessage(), e);
         }
+        return savedImages;
     }
 
     /**
