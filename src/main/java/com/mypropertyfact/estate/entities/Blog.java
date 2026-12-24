@@ -26,6 +26,10 @@ public class Blog {
     @Column(name = "blog_keywords", columnDefinition = "LONGTEXT")
     @NotBlank(message = "Blog keywords is required")
     private String blogKeywords;
+    /** On-page H1 shown on the blog page. Optional: falls back to blogTitle (the meta title). */
+    @Size(max = 255, message = "Blog H1 must not exceed 255 characters")
+    @Column(name = "blog_h1")
+    private String blogH1;
     @Column(name = "blog_meta_description", columnDefinition = "LONGTEXT")
     @NotBlank(message = "Blog meta description is required")
     private String blogMetaDescription;

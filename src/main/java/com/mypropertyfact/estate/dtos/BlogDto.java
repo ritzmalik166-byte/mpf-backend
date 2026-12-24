@@ -28,4 +28,7 @@ public class BlogDto {
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
     private LocalDateTime scheduledPublishAt;
+
+    /** Optional on-page H1; empty means the blog title is used. */
+    private String blogH1;
 }

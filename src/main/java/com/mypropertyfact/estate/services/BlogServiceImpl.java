@@ -100,6 +100,7 @@ public class BlogServiceImpl implements BlogService {
             blogCategory.ifPresent(existing::setBlogCategory);
             city.ifPresent(existing::setCity);
             existing.setBlogMetaDescription(blogDto.getBlogMetaDescription());
+            existing.setBlogH1(cleanH1(blogDto.getBlogH1()));
             if (blogImageName != null) {
                 existing.setBlogImage(blogImageName);
             }
@@ -125,6 +126,7 @@ public class BlogServiceImpl implements BlogService {
         blog.setBlogKeywords(blogDto.getBlogKeywords());
         blog.setAuthorName(blogDto.getAuthorName());
         blog.setBlogMetaDescription(blogDto.getBlogMetaDescription());
+        blog.setBlogH1(cleanH1(blogDto.getBlogH1()));
         blog.setBlogImage(blogImageName);
         applyPublicationState(blog, blogDto);
         blogRepository.save(blog);
@@ -181,6 +183,12 @@ public class BlogServiceImpl implements BlogService {
         };
     }
 
+    private static String cleanH1(String h1) {
+        if (h1 == null) return null;
+        String trimmed = h1.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     private BlogDto mapToDto(Blog blog) {
         BlogDto blogDto = new BlogDto(
                 blog.getId(),
@@ -197,7 +205,8 @@ public class BlogServiceImpl implements BlogService {
                 blog.getCity() != null ? blog.getCity().getId() : 0,
                 blog.getCity() != null ? blog.getCity().getName() : null,
                 blog.getCreatedAt(),
-                blog.getScheduledPublishAt()
+                blog.getScheduledPublishAt(),
+                blog.getBlogH1()
         );
         return blogDto;
     }
@@ -244,6 +253,7 @@ public class BlogServiceImpl implements BlogService {
             blogDto.setSlugUrl(blog.getSlugUrl());
             blogDto.setCreatedAt(blog.getCreatedAt());
             blogDto.setBlogTitle(blog.getBlogTitle());
+            blogDto.setBlogH1(blog.getBlogH1());
             blogDto.setBlogMetaDescription(blog.getBlogMetaDescription());
             blogDto.setAuthorName(blog.getAuthorName());
             return blogDto;
