@@ -23,6 +23,8 @@ public class CityDto {
     private String cityHighlights;
     private Boolean isActive;
     private String slugURL;
+    /** Rename only: remove the other (unused) city that already has this name. */
+    private Boolean replaceExisting;
     private List<ProjectDetailDto> projectList;
     private List<LocalityDto> localityList;
 }

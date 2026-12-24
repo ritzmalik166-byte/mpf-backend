@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -65,9 +66,27 @@ public class CityService {
 
     private Response saveCity(CityDto cityDto, MultipartFile monumentImage) {
         try {
-            City existingCity = this.cityRepository.findByName(cityDto.getCityName());
-            if (existingCity != null && existingCity.getId() != cityDto.getId()) {
-                return new Response(0, ConstantMessages.CITY_EXISTS, 0);
+            String cityName = cityDto.getCityName() == null ? "" : cityDto.getCityName().trim().replaceAll("\\s+", " ");
+            if (cityName.isEmpty()) {
+                return new Response(0, "City name is required", 0);
+            }
+            cityDto.setCityName(cityName);
+            City existingCity = this.cityRepository.findByNameIgnoreCase(cityName).orElse(null);
+            if (existingCity != null && existingCity.getId() != null && existingCity.getId() != cityDto.getId()) {
+                boolean renaming = cityDto.getId() != 0;
+                if (!renaming || !Boolean.TRUE.equals(cityDto.getReplaceExisting())) {
+                    // isSuccess = 2: name taken; the admin can choose to remove the other city and rename.
+                    return new Response(renaming ? 2 : 0, "Another city is already named \"" + existingCity.getName()
+                            + "\" (ID " + existingCity.getId() + ", slug " + existingCity.getSlugUrl() + ").", 0);
+                }
+                try {
+                    cityRepository.delete(existingCity);
+                    cityRepository.flush();
+                } catch (DataIntegrityViolationException ex) {
+                    return new Response(0, "Could not remove the other \"" + existingCity.getName() + "\" (ID "
+                            + existingCity.getId() + "): it still has projects, localities or other data linked to it. "
+                            + "Move those to this city first, then rename again.", 0);
+                }
             }
 
             String slug = cityDto.getSlugURL();

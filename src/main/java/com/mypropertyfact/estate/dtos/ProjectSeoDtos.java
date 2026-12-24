@@ -50,6 +50,10 @@ public final class ProjectSeoDtos {
     public static class RowResult {
         private int rowNumber;
         private String slug;
+        /** Property, Blog, Builder or City */
+        private String pageType;
+        /** Site path of the page, e.g. /blog/some-slug */
+        private String path;
         /** UPDATED, WILL_UPDATE, UNCHANGED, NOT_FOUND, INVALID, DUPLICATE */
         private String status;
         private String message;

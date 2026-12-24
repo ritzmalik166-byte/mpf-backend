@@ -1,7 +1,13 @@
 package com.mypropertyfact.estate.services;
 
 import com.mypropertyfact.estate.dtos.ProjectSeoDtos.*;
+import com.mypropertyfact.estate.entities.Blog;
+import com.mypropertyfact.estate.entities.Builder;
+import com.mypropertyfact.estate.entities.City;
 import com.mypropertyfact.estate.entities.Project;
+import com.mypropertyfact.estate.repositories.BlogRepository;
+import com.mypropertyfact.estate.repositories.BuilderRepository;
+import com.mypropertyfact.estate.repositories.CityRepository;
 import com.mypropertyfact.estate.repositories.ProjectRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -16,13 +22,16 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Bulk update of project (property page) meta titles and descriptions,
- * from rows collected in an Excel / Google Sheet.
+ * Bulk update of meta titles and descriptions from rows collected in an Excel /
+ * Google Sheet. Each row's URL decides which page it updates:
+ * /blog/{slug} → blog, /builder/{slug} → builder, /city/{slug} → city,
+ * anything else (or a bare slug) → property (project) page.
  */
 @Service
 @RequiredArgsConstructor
@@ -35,6 +44,9 @@ public class ProjectSeoBulkService {
     private static final Pattern SHEET_GID = Pattern.compile("[#&?]gid=(\\d+)");
 
     private final ProjectRepository projectRepository;
+    private final BlogRepository blogRepository;
+    private final BuilderRepository builderRepository;
+    private final CityRepository cityRepository;
     private final AdminDashboardActivityService adminDashboardActivityService;
 
     public List<SeoRow> exportRows() {
@@ -59,39 +71,47 @@ public class ProjectSeoBulkService {
                     "Too many rows (" + rows.size() + "). The limit is " + MAX_ROWS + " per upload.");
         }
 
-        Set<String> slugs = new HashSet<>();
+        // Group the slugs by page type so each table is queried once.
+        Set<String> projectSlugs = new HashSet<>();
         for (UpdateRow row : rows) {
-            String slug = normalizeSlug(row.getSlug());
-            if (!slug.isEmpty()) slugs.add(slug);
+            PageRef ref = PageRef.parse(row.getSlug());
+            if (ref.type == PageType.PROJECT && !ref.slug.isEmpty()) projectSlugs.add(ref.slug);
         }
-        Map<String, Project> bySlug = new HashMap<>();
-        for (Project p : projectRepository.findBySlugURLIn(slugs)) {
-            if (p.getSlugURL() != null) bySlug.put(p.getSlugURL().trim().toLowerCase(Locale.ROOT), p);
+        Map<String, Project> projects = new HashMap<>();
+        if (!projectSlugs.isEmpty()) {
+            for (Project p : projectRepository.findBySlugURLIn(projectSlugs)) {
+                if (p.getSlugURL() != null) projects.put(p.getSlugURL().trim().toLowerCase(Locale.ROOT), p);
+            }
         }
 
         BulkUpdateResponse response = new BulkUpdateResponse();
         response.setDryRun(request.isDryRun());
         response.setTotal(rows.size());
         Set<String> seen = new HashSet<>();
-        List<Project> toSave = new ArrayList<>();
+        List<Project> projectsToSave = new ArrayList<>();
+        List<Blog> blogsToSave = new ArrayList<>();
+        List<Builder> buildersToSave = new ArrayList<>();
+        List<City> citiesToSave = new ArrayList<>();
 
         for (int i = 0; i < rows.size(); i++) {
             UpdateRow row = rows.get(i);
             int rowNumber = i + 2; // sheet row number (row 1 is the header)
-            String slug = normalizeSlug(row.getSlug());
+            PageRef ref = PageRef.parse(row.getSlug());
             String newTitle = clean(row.getMetaTitle());
             String newDesc = clean(row.getMetaDescription());
 
             RowResult result = new RowResult();
             result.setRowNumber(rowNumber);
-            result.setSlug(slug);
+            result.setSlug(ref.slug);
+            result.setPageType(ref.type.label);
+            result.setPath(ref.path());
 
-            if (slug.isEmpty()) {
+            if (ref.slug.isEmpty()) {
                 fail(response, result, "INVALID", "Slug / URL is empty");
                 continue;
             }
-            if (!seen.add(slug)) {
-                fail(response, result, "DUPLICATE", "Slug appears more than once; only the first row is used");
+            if (!seen.add(ref.type + ":" + ref.slug)) {
+                fail(response, result, "DUPLICATE", "This page appears more than once; only the first row is used");
                 continue;
             }
             if (newTitle == null && newDesc == null) {
@@ -102,21 +122,49 @@ public class ProjectSeoBulkService {
                 fail(response, result, "INVALID", "Meta title is longer than " + MAX_TITLE + " characters");
                 continue;
             }
-            Project project = bySlug.get(slug);
-            if (project == null) {
-                fail(response, result, "NOT_FOUND", "No property page with this slug");
+
+            String oldTitle;
+            String oldDesc;
+            Object entity;
+            switch (ref.type) {
+                case BLOG -> {
+                    Blog blog = blogRepository.findBySlugUrl(ref.slug);
+                    entity = blog;
+                    oldTitle = blog == null ? null : blog.getBlogTitle();
+                    oldDesc = blog == null ? null : blog.getBlogMetaDescription();
+                }
+                case BUILDER -> {
+                    Builder builder = builderRepository.findBySlugUrl(ref.slug).orElse(null);
+                    entity = builder;
+                    oldTitle = builder == null ? null : builder.getMetaTitle();
+                    oldDesc = builder == null ? null : builder.getMetaDesc();
+                }
+                case CITY -> {
+                    City city = cityRepository.findBySlugUrl(ref.slug).orElse(null);
+                    entity = city;
+                    oldTitle = city == null ? null : city.getMetaTitle();
+                    oldDesc = city == null ? null : city.getMetaDescription();
+                }
+                default -> {
+                    Project project = projects.get(ref.slug);
+                    entity = project;
+                    oldTitle = project == null ? null : project.getMetaTitle();
+                    oldDesc = project == null ? null : project.getMetaDescription();
+                }
+            }
+            if (entity == null) {
+                fail(response, result, "NOT_FOUND", "No " + ref.type.label.toLowerCase(Locale.ROOT) + " page with this URL");
                 continue;
             }
 
-            result.setOldMetaTitle(project.getMetaTitle());
-            result.setOldMetaDescription(project.getMetaDescription());
-            String finalTitle = newTitle != null ? newTitle : project.getMetaTitle();
-            String finalDesc = newDesc != null ? newDesc : project.getMetaDescription();
+            result.setOldMetaTitle(oldTitle);
+            result.setOldMetaDescription(oldDesc);
+            String finalTitle = newTitle != null ? newTitle : oldTitle;
+            String finalDesc = newDesc != null ? newDesc : oldDesc;
             result.setNewMetaTitle(finalTitle);
             result.setNewMetaDescription(finalDesc);
 
-            boolean changed = !Objects.equals(finalTitle, project.getMetaTitle())
-                    || !Objects.equals(finalDesc, project.getMetaDescription());
+            boolean changed = !Objects.equals(finalTitle, oldTitle) || !Objects.equals(finalDesc, oldDesc);
             if (!changed) {
                 result.setStatus("UNCHANGED");
                 result.setMessage("Already up to date");
@@ -125,22 +173,91 @@ public class ProjectSeoBulkService {
                 result.setStatus(request.isDryRun() ? "WILL_UPDATE" : "UPDATED");
                 response.setChanged(response.getChanged() + 1);
                 if (!request.isDryRun()) {
-                    project.setMetaTitle(finalTitle);
-                    project.setMetaDescription(finalDesc);
-                    toSave.add(project);
+                    if (entity instanceof Blog blog) {
+                        blog.setBlogTitle(finalTitle);
+                        blog.setBlogMetaDescription(finalDesc);
+                        blogsToSave.add(blog);
+                    } else if (entity instanceof Builder builder) {
+                        builder.setMetaTitle(finalTitle);
+                        builder.setMetaDesc(finalDesc);
+                        builder.setUpdatedAt(LocalDateTime.now());
+                        buildersToSave.add(builder);
+                    } else if (entity instanceof City city) {
+                        city.setMetaTitle(finalTitle);
+                        city.setMetaDescription(finalDesc);
+                        citiesToSave.add(city);
+                    } else if (entity instanceof Project project) {
+                        project.setMetaTitle(finalTitle);
+                        project.setMetaDescription(finalDesc);
+                        projectsToSave.add(project);
+                    }
                 }
             }
             response.getResults().add(result);
         }
 
-        if (!request.isDryRun() && !toSave.isEmpty()) {
-            projectRepository.saveAll(toSave);
+        int saved = projectsToSave.size() + blogsToSave.size() + buildersToSave.size() + citiesToSave.size();
+        if (!request.isDryRun() && saved > 0) {
+            if (!projectsToSave.isEmpty()) projectRepository.saveAll(projectsToSave);
+            if (!blogsToSave.isEmpty()) blogRepository.saveAll(blogsToSave);
+            if (!buildersToSave.isEmpty()) builderRepository.saveAll(buildersToSave);
+            if (!citiesToSave.isEmpty()) cityRepository.saveAll(citiesToSave);
             adminDashboardActivityService.recordForCurrentUser(
                     "PROJECT_SEO",
-                    "Bulk updated meta title/description for " + toSave.size() + " property pages",
+                    "Bulk updated meta title/description: " + projectsToSave.size() + " property, "
+                            + blogsToSave.size() + " blog, " + buildersToSave.size() + " builder, "
+                            + citiesToSave.size() + " city pages",
                     "/admin/dashboard/manage-project-seo");
         }
         return response;
+    }
+
+    enum PageType {
+        PROJECT("Property"), BLOG("Blog"), BUILDER("Builder"), CITY("City");
+        final String label;
+        PageType(String label) { this.label = label; }
+    }
+
+    /** Which page a sheet row points at, worked out from its URL (or bare slug). */
+    static final class PageRef {
+        final PageType type;
+        final String slug;
+
+        PageRef(PageType type, String slug) { this.type = type; this.slug = slug; }
+
+        String path() {
+            return switch (type) {
+                case BLOG -> "/blog/" + slug;
+                case BUILDER -> "/builder/" + slug;
+                case CITY -> "/city/" + slug;
+                default -> "/" + slug;
+            };
+        }
+
+        static PageRef parse(String value) {
+            if (value == null) return new PageRef(PageType.PROJECT, "");
+            String v = value.trim();
+            int q = v.indexOf('?');
+            if (q >= 0) v = v.substring(0, q);
+            int h = v.indexOf('#');
+            if (h >= 0) v = v.substring(0, h);
+            v = v.replaceFirst("(?i)^https?://[^/]+", "");
+            List<String> parts = new ArrayList<>();
+            for (String p : v.split("/")) {
+                if (!p.isBlank()) parts.add(p.trim().toLowerCase(Locale.ROOT));
+            }
+            if (parts.isEmpty()) return new PageRef(PageType.PROJECT, "");
+            String last = parts.get(parts.size() - 1);
+            if (parts.size() >= 2) {
+                switch (parts.get(parts.size() - 2)) {
+                    case "blog": return new PageRef(PageType.BLOG, last);
+                    case "builder": return new PageRef(PageType.BUILDER, last);
+                    case "city": return new PageRef(PageType.CITY, last);
+                    default: break;
+                }
+            }
+            return new PageRef(PageType.PROJECT, last);
+        }
     }
 
     /** Reads a Google Sheet (shared as "Anyone with the link can view") as rows. */

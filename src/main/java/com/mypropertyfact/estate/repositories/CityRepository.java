@@ -23,15 +23,15 @@ public interface CityRepository extends JpaRepository<City, Integer> {
     @Query("""
             SELECT new com.mypropertyfact.estate.dtos.CityDetailDto(
                 c.id,
-                s.id,
-                s.country.id,
+                COALESCE(s.id, 0),
+                COALESCE(co.id, 0),
                 0,
                 c.metaTitle,
                 c.metaKeyWords,
                 c.metaDescription,
                 c.name,
                 s.stateName,
-                s.country.countryName,
+                co.countryName,
                 c.cityDisc,
                 c.cityImage,
                 c.monumentName,
@@ -44,6 +44,7 @@ public interface CityRepository extends JpaRepository<City, Integer> {
             )
             FROM City c
             LEFT JOIN c.state s
+            LEFT JOIN s.country co
             ORDER BY c.name
             """)
     List<CityDetailDto> findAllCities();
@@ -51,15 +52,15 @@ public interface CityRepository extends JpaRepository<City, Integer> {
     @Query("""
             SELECT new com.mypropertyfact.estate.dtos.CityDetailDto(
                 c.id,
-                s.id,
-                s.country.id,
+                COALESCE(s.id, 0),
+                COALESCE(co.id, 0),
                 0,
                 c.metaTitle,
                 c.metaKeyWords,
                 c.metaDescription,
                 c.name,
                 s.stateName,
-                s.country.countryName,
+                co.countryName,
                 c.cityDisc,
                 c.cityImage,
                 c.monumentName,
@@ -72,6 +73,7 @@ public interface CityRepository extends JpaRepository<City, Integer> {
             )
             FROM City c
             LEFT JOIN c.state s
+            LEFT JOIN s.country co
             WHERE c.slugUrl = :slug
             """)
     CityDetailDto findCityDetails(@Param("slug") String slug);
