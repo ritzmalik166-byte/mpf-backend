@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -437,4 +438,11 @@ public interface ProjectRepository extends JpaRepository<Project, Integer> {
             """)
     List<String> findDistinctCityNames();
 
+
+    /** Bulk SEO: id, slug, name, meta title, meta description for every project. */
+    @Query("SELECT p.id, p.slugURL, p.projectName, p.metaTitle, p.metaDescription FROM Project p ORDER BY p.projectName")
+    List<Object[]> findSeoRows();
+
+    /** Bulk SEO: projects matching any of the given slugs. */
+    List<Project> findBySlugURLIn(Collection<String> slugs);
 }
