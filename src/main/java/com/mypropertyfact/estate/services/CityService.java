@@ -79,6 +79,12 @@ public class CityService {
                     return new Response(renaming ? 2 : 0, "Another city is already named \"" + existingCity.getName()
                             + "\" (ID " + existingCity.getId() + ", slug " + existingCity.getSlugUrl() + ").", 0);
                 }
+                String inUse = describeCityUsage(existingCity.getId());
+                if (inUse != null) {
+                    return new Response(0, "Could not remove the other \"" + existingCity.getName() + "\" (ID "
+                            + existingCity.getId() + "): it still has " + inUse
+                            + ". Move them to this city first, then rename again.", 0);
+                }
                 try {
                     cityRepository.delete(existingCity);
                     cityRepository.flush();
@@ -155,16 +161,36 @@ public class CityService {
         Response response = new Response();
         try {
             City city = this.cityRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("City Not Found !"));
-            if (city != null) {
-                this.cityRepository.deleteById(id);
-                response.setIsSuccess(1);
-                response.setMessage(ConstantMessages.CITY_DELETED);
+            String inUse = describeCityUsage(id);
+            if (inUse != null) {
+                response.setIsSuccess(0);
+                response.setMessage("Cannot delete \"" + city.getName() + "\": it still has " + inUse
+                        + ". Move them to another city first.");
+                return response;
             }
+            this.cityRepository.deleteById(id);
+            response.setIsSuccess(1);
+            response.setMessage(ConstantMessages.CITY_DELETED);
+        } catch (DataIntegrityViolationException e) {
+            response.setIsSuccess(0);
+            response.setMessage("Cannot delete this city: other records (listings, addresses, zones etc.) still use it.");
         } catch (Exception e) {
             response.setMessage(e.getMessage());
             response.setIsSuccess(0);
         }
         return response;
+    }
+
+    /** e.g. "12 projects, 3 localities", or null when nothing links to the city. */
+    private String describeCityUsage(int cityId) {
+        List<String> parts = new java.util.ArrayList<>();
+        long p = cityRepository.countProjects(cityId);
+        long b = cityRepository.countBlogs(cityId);
+        long l = cityRepository.countLocalities(cityId);
+        if (p > 0) parts.add(p + (p == 1 ? " project" : " projects"));
+        if (b > 0) parts.add(b + (b == 1 ? " blog" : " blogs"));
+        if (l > 0) parts.add(l + (l == 1 ? " locality" : " localities"));
+        return parts.isEmpty() ? null : String.join(", ", parts);
     }
 
     @Transactional

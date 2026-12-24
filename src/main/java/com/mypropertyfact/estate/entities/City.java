@@ -36,11 +36,11 @@ public class City {
     private Integer pinCode;
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime updatedAt = LocalDateTime.now();
-    @OneToMany(mappedBy = "city", cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "city") // no cascade: deleting a city must never delete its projects, blogs or localities
     @JsonIgnore
     private List<Project> projects;
 
-    @OneToMany(mappedBy = "city", cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "city") // no cascade: deleting a city must never delete its projects, blogs or localities
     @JsonIgnore
     private List<Blog> blogs;
 
@@ -53,7 +53,7 @@ public class City {
     @JoinColumn(name = "state_id")
     private State state;
 
-    @OneToMany(mappedBy = "city", cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "city") // no cascade: deleting a city must never delete its projects, blogs or localities
     @JsonIgnore
     private List<Locality> localities;
 

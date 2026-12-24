@@ -78,4 +78,13 @@ public interface CityRepository extends JpaRepository<City, Integer> {
             """)
     CityDetailDto findCityDetails(@Param("slug") String slug);
 
+
+    @Query("SELECT COUNT(p) FROM Project p WHERE p.city.id = :cityId")
+    long countProjects(@Param("cityId") int cityId);
+
+    @Query("SELECT COUNT(b) FROM Blog b WHERE b.city.id = :cityId")
+    long countBlogs(@Param("cityId") int cityId);
+
+    @Query("SELECT COUNT(l) FROM Locality l WHERE l.city.id = :cityId")
+    long countLocalities(@Param("cityId") int cityId);
 }
